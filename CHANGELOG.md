@@ -4,14 +4,22 @@ The main changes in each version. A version is a tag and a [release](https://git
 
 [日本語](CHANGELOG.ja.md)
 
-## Unreleased
+## 0.7.6.1 - 2026-12-22
 
-<!-- When releasing, rename this heading to "<version> - <date>". -->
+### Fixed
+
+- With Codex CLI 0.178.0 or later, annotating with a GPT model failed on every image with "CLI returned a forbidden action". That version began to report a step the app did not know. The app now lets that one step by, and still stops the AI at anything other than its own tools.
 
 ### Added
 
+- Claude Opus 5.6 and Claude Sonnet 5.6. They need Claude Code 2.1.354 or later (`claude update`). Opus 5.5 and Sonnet 5.5 stay in the list, and the app still starts with Opus 5.5.
+- The price of GPT-6.3 Astra (OpenAI's Standard rates on 2026-12-22), so its cost shows and a run's cost limit works.
 - [Choosing a model](docs/models.md): which model to pick for outlines, from a test on 2026-11-18, with a tip for Claude Opus 5.5 (ask it in the plan to zoom in on each object). The README links it from its top row and from step 1 of installing.
 - The README's Good to know lists the models you can choose, and what happens with a model the app has no price for.
+
+### Updating from 0.7.6.0 or 0.7.5.9
+
+Run `git pull` in the app's folder, then start it with `start.cmd` or `sh start.sh`. Your datasets and results stay as they are.
 
 ## 0.7.6.0 - 2026-11-18
 

@@ -21,7 +21,7 @@ from pathlib import Path
 
 from .claude_execution import ClaudeStream, claude_argv
 from .codex_execution import BACKSTOP_SECONDS, codex_executable, codex_flags
-from .inference import usage_of
+from .inference import refuse_other_actions, usage_of
 from .model_catalog import CLAUDE_MODELS
 from .system import NEW_GROUP, end_group
 
@@ -221,19 +221,7 @@ class Resident:
                     item = event.get("item", {})
                     if kind not in KINDS:
                         raise ValueError("Unknown CLI event; external trace incomplete")
-                    if kind.startswith("item.") and item.get("type") not in (
-                        "agent_message",
-                        "mcp_tool_call",
-                        "error",
-                    ):
-                        await record(
-                            {
-                                "type": "error",
-                                "message": "Unexpected action: "
-                                + str(item.get("type")),
-                            }
-                        )
-                        raise ValueError("CLI returned a forbidden action")
+                    await refuse_other_actions(event, record)
                     await record(event)
                     if kind == "thread.started":
                         self.session = event.get("thread_id") or self.session

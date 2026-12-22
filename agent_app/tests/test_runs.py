@@ -871,12 +871,21 @@ def test_a_view_whose_record_the_cli_cut_is_seen_unless_its_bytes_differ(
     scenario(tmp_path, monkeypatch, body)
 
 
-def test_haiku_5_5_is_offered_and_priced_with_its_short_prompt_prices():
-    # User 2026-10-08: Haiku 5.5 is out, make it usable (priced by each request's prompt).
+@pytest.mark.parametrize(
+    ("model", "usd", "context"),
+    [
+        ("claude-haiku-5-5", 0.60, "short_assumed_per_request"),
+        ("claude-opus-5-6", 24.0, None),
+        ("claude-sonnet-5-6", 12.0, None),
+    ],
+)
+def test_a_new_claude_is_offered_and_priced(model, usd, context):
+    # User 2026-10-08: Haiku 5.5 is out, make it usable (priced by each request's prompt). The
+    # same with Opus 5.6 and Sonnet 5.6 (2026-12-22).
     from agent_app.costs import api_cost
     from agent_app.model_catalog import CLAUDE_PRICE_VERSION, claude_models
 
-    assert "claude-haiku-5-5" in [m["model"] for m in claude_models()]
+    assert model in [m["model"] for m in claude_models()]
     usage = {
         "input_tokens": 1_000_000,
         "output_tokens": 1_000_000,
@@ -891,25 +900,51 @@ def test_haiku_5_5_is_offered_and_priced_with_its_short_prompt_prices():
     cost = api_cost(
         usage,
         {
-            "model": "claude-haiku-5-5",
+            "model": model,
             "tier": "standard",
             "api_price_version": CLAUDE_PRICE_VERSION,
             "usd_to_jpy": "160",
         },
     )
-    assert float(cost["usd"]) == 0.60
-    assert cost["basis"]["context"] == "short_assumed_per_request"
-    assert any("100000 tokens or less" in a for a in cost["assumptions"])
+    assert float(cost["usd"]) == usd
+    assert cost["basis"].get("context") == context
+    assert any("100000 tokens or less" in a for a in cost["assumptions"]) == bool(
+        context
+    )
+
+
+def test_only_what_a_model_can_do_here_is_offered(tmp_path, monkeypatch):
+    # 2026-12-22: fast mode was offered by the name "opus", and Opus 5.6 runs at standard speed
+    # with it; GPT-6.3 Astra's "persistent" effort works up to 24 hours on one task.
+    from agent_app.model_catalog import claude_models, codex_models
+
+    fast = {m["model"] for m in claude_models() if m["speeds"]}
+    assert fast == {"claude-opus-5-5"}
+    entry = {
+        "slug": "gpt-6.3-astra",
+        "visibility": "list",
+        "input_modalities": ["text", "image", "audio"],
+        "supported_reasoning_levels": [{"effort": "medium"}, {"effort": "persistent"}],
+        "default_reasoning_level": "medium",
+    }
+    (tmp_path / "models_cache.json").write_text(json.dumps({"models": [entry]}))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    assert [m["efforts"] for m in codex_models()] == [["medium"]]
 
 
 @pytest.mark.parametrize(
     ("model", "usd"),
-    [("gpt-6.1-terra", 6.0), ("gpt-6.2-astra", 48.0), ("gpt-6.2-sol", 12.0)],
+    [
+        ("gpt-6.1-terra", 6.0),
+        ("gpt-6.2-astra", 48.0),
+        ("gpt-6.2-sol", 12.0),
+        ("gpt-6.3-astra", 48.0),
+    ],
 )
 def test_a_new_gpt_is_priced_so_its_cost_and_limit_hold(model, usd):
     # User 2026-10-27: GPT-6.1 Terra is out, make it usable. The CLI's catalog offered it, but
     # without a price its cost was unknown and a run's cost limit never stopped it. The same
-    # with GPT-6.2 Astra and Sol (2026-11-18).
+    # with GPT-6.2 Astra and Sol (2026-11-18) and GPT-6.3 Astra (2026-12-22).
     from agent_app.costs import api_cost
     from agent_app.model_catalog import API_PRICE_VERSION
 

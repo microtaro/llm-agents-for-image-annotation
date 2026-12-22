@@ -21,6 +21,29 @@ from .model_catalog import CLAUDE_MODELS
 from .runtime_usage import FIELDS
 from .system import stop_supervisor
 
+# All a worker's CLI may do: say something, call the app's MCP tools, report an error.
+ALLOWED_ITEMS = ("agent_message", "mcp_tool_call", "error")
+# Codex's Code Mode: exec runs JavaScript that only calls the tools given (no shell, files or
+# network of its own), wait goes on with it. Codex CLI always used them for its newer models
+# and says so in its events since 0.178.0 (2026-12-22: every GPT run failed). A command run
+# in it comes as its own item (command_execution), which is refused.
+CODE_MODE_TOOLS = ("exec", "wait")
+
+
+def passes_unseen(item):
+    """An item that is no action of its own: the model's thinking, Code Mode's wrapper."""
+    return item.get("type") == "reasoning" or (
+        item.get("type") == "tool_call" and item.get("tool") in CODE_MODE_TOOLS
+    )
+
+
+async def refuse_other_actions(event, record):
+    """Stops a CLI whose event is an action it may not take, for a run and a chat alike."""
+    kind = event.get("item", {}).get("type")
+    if event.get("type", "").startswith("item.") and kind not in ALLOWED_ITEMS:
+        await record({"type": "error", "message": "Unexpected action: " + str(kind)})
+        raise ValueError("CLI returned a forbidden action")
+
 
 def read_usage(raw):
     events = []
@@ -33,10 +56,6 @@ def read_usage(raw):
             event = json.loads(line)
         except ValueError:
             continue
-        if event.get("type") in ("item.started", "item.completed") and event.get(
-            "item", {}
-        ).get("type") not in ("agent_message", "reasoning", "error", "mcp_tool_call"):
-            raise ValueError("Codex returned an unexpected tool/action event")
         if event.get("type") == "thread.started":
             starts += 1
             first = (position, hashlib.sha256(line).hexdigest(), event.get("thread_id"))
@@ -137,7 +156,7 @@ async def run_cli(directory, argv, prompt, model, limit, stop, record, stall=Non
         nonlocal last_message, completed, last_error
         kind = event.get("type")
         item = event.get("item", {})
-        if item.get("type") == "reasoning":
+        if passes_unseen(item):
             return
         if kind in ("thread.started", "turn.completed"):
             lifecycle.extend(original_line or (json.dumps(event) + "\n").encode())
@@ -153,18 +172,7 @@ async def run_cli(directory, argv, prompt, model, limit, stop, record, stall=Non
             "error",
         ):
             raise ValueError("Unknown CLI event; external trace incomplete")
-        if kind.startswith("item.") and item.get("type") not in (
-            "agent_message",
-            "mcp_tool_call",
-            "error",
-        ):
-            await record(
-                {
-                    "type": "error",
-                    "message": "Unexpected action: " + str(item.get("type")),
-                }
-            )
-            raise ValueError("CLI returned a forbidden action")
+        await refuse_other_actions(event, record)
         await record(event)
         if kind == "error" or item.get("type") == "error":
             last_error = event.get("message") or item.get("message") or last_error

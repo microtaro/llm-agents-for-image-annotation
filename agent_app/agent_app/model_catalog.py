@@ -15,11 +15,21 @@ from pathlib import Path
 
 # Claude Code models offered for runs (ID -> display name), in menu order.
 CLAUDE_MODELS = {
+    # The 5.6 models (user 2026-12-22: they came out) need Claude Code 2.1.354 or later.
+    "claude-opus-5-6": "Claude Opus 5.6",
     "claude-opus-5-5": "Claude Opus 5.5",
+    "claude-sonnet-5-6": "Claude Sonnet 5.6",
     "claude-sonnet-5-5": "Claude Sonnet 5.5",
     # Released 2026-10-07 (user 2026-10-08: "use it; it may suit the judging").
     "claude-haiku-5-5": "Claude Haiku 5.5",
 }
+# Those Claude Code's fast mode runs faster. Opus 5.6 goes at standard speed with it on
+# (code.claude.com/docs/en/fast-mode, 2026-12-22), so it is not offered there.
+CLAUDE_FAST = ("claude-opus-5-5",)
+
+# Efforts of the Codex catalog not offered: "persistent" (GPT-6.3 Astra) keeps on one task for
+# up to 24 hours, and an image or an answer here has minutes.
+LONG_EFFORTS = ("persistent",)
 
 
 # The most a worker's view gets, for every model: the smallest size the models take in as it
@@ -40,11 +50,10 @@ def claude_models():
             "display_name": name,
             "efforts": ["low", "medium", "high", "xhigh", "max"],
             "default_effort": "medium",
-            # Claude Code's fast mode is for Opus only.
             "speeds": [
                 {"id": "fast", "name": "Fast", "description": "Claude Code fast mode"}
             ]
-            if "opus" in model
+            if model in CLAUDE_FAST
             else [],
         }
         for model, name in CLAUDE_MODELS.items()
@@ -76,7 +85,11 @@ def codex_models():
                 or "luna" in slug
             ):
                 continue
-            efforts = [e["effort"] for e in entry["supported_reasoning_levels"]]
+            efforts = [
+                e["effort"]
+                for e in entry["supported_reasoning_levels"]
+                if e["effort"] not in LONG_EFFORTS
+            ]
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", slug):
                 continue
             if not efforts or any(
@@ -107,7 +120,7 @@ def codex_models():
 
 
 # OpenAI Standard prices per version (checked on its date). Keep old versions for replay.
-API_PRICE_VERSION = "openai-api-2026-11-18"
+API_PRICE_VERSION = "openai-api-2026-12-22"
 # Runs recorded before prices had versions are priced with this one.
 LEGACY_API_PRICE_VERSION = "openai-api-2026-09-23"
 API_PRICE_URL = "https://developers.openai.com/api/docs/pricing"
@@ -124,22 +137,29 @@ _OPENAI_2026_09_30 = {**_OPENAI_2026_09_23, "gpt-6.1-sol": ("2", "0.10", "2.50",
 # GPT-6.1 Terra added (user 2026-10-27: it came out); the page's other GPT-6 prices were
 # unchanged that day.
 _OPENAI_2026_10_27 = {**_OPENAI_2026_09_30, "gpt-6.1-terra": ("1", "0.05", "1.25", "5")}
+# GPT-6.2 Astra and Sol added (user 2026-11-18: Codex's catalog offered them, unpriced).
+# The page's Standard rows for the models above were unchanged that day.
+_OPENAI_2026_11_18 = {
+    **_OPENAI_2026_10_27,
+    "gpt-6.2-astra": ("8", "0.40", "10", "40"),
+    "gpt-6.2-sol": ("2", "0.10", "2.50", "10"),
+}
 API_RATES = {
     LEGACY_API_PRICE_VERSION: _OPENAI_2026_09_23,
     "openai-api-2026-09-30": _OPENAI_2026_09_30,
     "openai-api-2026-10-27": _OPENAI_2026_10_27,
-    # GPT-6.2 Astra and Sol added (user 2026-11-18: Codex's catalog offered them, unpriced).
-    # The page's Standard rows for the models above were unchanged that day; it has no
-    # long-context Standard price for GPT-6.2.
+    "openai-api-2026-11-18": _OPENAI_2026_11_18,
+    # GPT-6.3 Astra added (user 2026-12-22: it came out). Of the models above, only GPT-5.6 Sol
+    # (not offered) had another price on the page that day.
     API_PRICE_VERSION: {
-        **_OPENAI_2026_10_27,
-        "gpt-6.2-astra": ("8", "0.40", "10", "40"),
-        "gpt-6.2-sol": ("2", "0.10", "2.50", "10"),
+        **_OPENAI_2026_11_18,
+        "gpt-5.6-sol": ("5", "0.50", "6.25", "30"),
+        "gpt-6.3-astra": ("8", "0.40", "10", "40"),
     },
 }
 
 # Claude Standard prices per version (checked on its date). Keep old versions for replay.
-CLAUDE_PRICE_VERSION = "anthropic-api-2026-10-08"
+CLAUDE_PRICE_VERSION = "anthropic-api-2026-12-22"
 CLAUDE_PRICE_URL = "https://platform.claude.com/docs/en/about-claude/pricing"
 _CLAUDE_OPUS_5_5 = {
     "input": "4",
@@ -147,6 +167,28 @@ _CLAUDE_OPUS_5_5 = {
     "cache_read": "0.20",
     "cache_write_5m": "5",
     "cache_write_1h": "8",
+}
+_CLAUDE_2026_10_08 = {
+    "claude-opus-5-5": _CLAUDE_OPUS_5_5,
+    # Cache hits are 0.05x input on Sonnet 5.5 ($0.10), the page says on 2026-10-08.
+    "claude-sonnet-5-5": {
+        "input": "2",
+        "output": "10",
+        "cache_read": "0.10",
+        "cache_write_5m": "2.50",
+        "cache_write_1h": "4",
+    },
+    # Haiku 5.5 is priced by each request's prompt: these are for 100,000 tokens or less
+    # (over it: 0.50 / 2.50 / 0.05 / 0.625 / 1). A CLI turn's total does not say each
+    # request's length, so the lower prices are assumed and said so (costs.claude_cost).
+    "claude-haiku-5-5": {
+        "input": "0.10",
+        "output": "0.50",
+        "cache_read": "0.01",
+        "cache_write_5m": "0.125",
+        "cache_write_1h": "0.20",
+        "prompt_up_to": "100000",
+    },
 }
 CLAUDE_RATES = {
     "anthropic-api-2026-09-23": {"claude-opus-5-5": _CLAUDE_OPUS_5_5},
@@ -160,26 +202,11 @@ CLAUDE_RATES = {
             "cache_write_1h": "4",
         },
     },
+    "anthropic-api-2026-10-08": _CLAUDE_2026_10_08,
+    # Opus 5.6 and Sonnet 5.6 cost what the 5.5 ones do; the others' prices were unchanged.
     CLAUDE_PRICE_VERSION: {
-        "claude-opus-5-5": _CLAUDE_OPUS_5_5,
-        # Cache hits are 0.05x input on Sonnet 5.5 ($0.10), the page says on 2026-10-08.
-        "claude-sonnet-5-5": {
-            "input": "2",
-            "output": "10",
-            "cache_read": "0.10",
-            "cache_write_5m": "2.50",
-            "cache_write_1h": "4",
-        },
-        # Haiku 5.5 is priced by each request's prompt: these are for 100,000 tokens or less
-        # (over it: 0.50 / 2.50 / 0.05 / 0.625 / 1). A CLI turn's total does not say each
-        # request's length, so the lower prices are assumed and said so (costs.claude_cost).
-        "claude-haiku-5-5": {
-            "input": "0.10",
-            "output": "0.50",
-            "cache_read": "0.01",
-            "cache_write_5m": "0.125",
-            "cache_write_1h": "0.20",
-            "prompt_up_to": "100000",
-        },
+        **_CLAUDE_2026_10_08,
+        "claude-opus-5-6": _CLAUDE_OPUS_5_5,
+        "claude-sonnet-5-6": _CLAUDE_2026_10_08["claude-sonnet-5-5"],
     },
 }

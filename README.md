@@ -214,7 +214,7 @@ Open a sample dataset and tell the agent what you want: ask it to annotate the r
 ### Good to know
 
 - **Language:** the screen opens in your browser's language. Switch between English and Japanese in the settings at the top right. The agents answer in the language you write in.
-- **Models:** Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5 (Haiku is not offered for the agents). GPT: the models your Codex CLI offers that read images, so a new one appears without updating the app. A model the app has no price for still runs, but its cost shows as unknown and a run's cost limit does not stop it. The [changelog](CHANGELOG.md) says when prices are added. For which model to pick, see [Choosing a model](docs/models.md).
+- **Models:** Claude Opus 5.6 and 5.5, Sonnet 5.6 and 5.5, and Haiku 5.5 (Haiku is not offered for the agents). Opus 5.6 and Sonnet 5.6 need Claude Code 2.1.354 or later (`claude update`). GPT: the models your Codex CLI offers that read images, so a new one appears without updating the app. A model the app has no price for still runs, but its cost shows as unknown and a run's cost limit does not stop it. The [changelog](CHANGELOG.md) says when prices are added. For which model to pick, see [Choosing a model](docs/models.md).
 - **Port:** 3900, or the next free one. The number is in `agent_app/server.port`.
 - **Log:** `agent_app/server.log`. Please include the end of it when you report a problem.
 - **New versions:** see the [changelog](CHANGELOG.md). Run `git pull` in the folder, then start with `start.cmd` or `sh start.sh`, not the shortcut: they install what the new version needs. Your datasets and results stay. If a version changes how they are kept, the changelog says so.

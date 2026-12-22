@@ -29,6 +29,7 @@ import { api } from "@/api/client";
 import { toast } from "sonner";
 import { enterToTalk, useDraftView, useRememberDataset } from "@/lib/viewState";
 import { errorText } from "@/lib/errorText";
+import { objectCount } from "@/lib/objectCount";
 import { runState } from "@/lib/work";
 import { AgentShell } from "./AgentShell";
 import { useShowBox } from "./DecisionBand";
@@ -76,14 +77,13 @@ export function ObjectsScreen({
   return (
     <AgentShell datasetId={datasetId} looking={{ showing: { type, where, title: heading } }}>
       <div className="flex min-h-screen flex-col">
-        {/* The dataset's top row, as on its screens, with the set in the screen's place: any
-            screen is chosen from here too (user 2026-10-23: only "back" led out). */}
+        {/* The dataset's top rows, as on its screens, none of the screens marked: any is chosen
+            from here too (user 2026-10-23: only "back" led out). */}
         <GalleryHeader
           datasetId={datasetId}
           dataset={dataset.data}
-          stage="production"
+          stage={null}
           plan={planOf(where)}
-          here={heading}
         />
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-b-2 border-action bg-surface px-5 py-2">
           <BackButton
@@ -91,9 +91,7 @@ export function ObjectsScreen({
           />
           <b className="text-heading">{heading}</b>
           {!APP_TYPES.includes(type) && <PlanBasis datasetId={datasetId} plan={planOf(where)} />}
-          <span className="text-muted-foreground">
-            {t("objects.count", { count: items.length })}
-          </span>
+          <span className="text-muted-foreground">{objectCount(type, items.length)}</span>
           {/* The type and the conditions, each when it says more than the heading (2026-10-27:
               with none, "Annotation records 3 Annotation records ·"). */}
           <span className="text-muted-foreground">

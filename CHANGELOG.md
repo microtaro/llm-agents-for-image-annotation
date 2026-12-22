@@ -4,6 +4,23 @@ The main changes in each version. A version is a tag and a [release](https://git
 
 [日本語](CHANGELOG.ja.md)
 
+## 0.7.6.2 - 2026-12-22
+
+### Changed
+
+- A dataset's three screens (Plan, Annotate with AI, Use for training or not) and the library's three (Take in, Delete, Write out) are now side by side in a row at the top, each with an icon and its name; a dataset's also show the number of decisions waiting there. Before, they were in a drop-down list, so the others and what waited on them were seen only by opening it. The screens themselves are the same.
+- A long dataset name stays on one line, and the whole name shows when you point at it.
+
+The demo video still shows the drop-down list.
+
+### Fixed
+
+- In the library and in an opened image, the left part of the eye icon's menu could be cut off, hiding some of its settings.
+
+### Updating from an earlier version
+
+Run `git pull` in the app's folder, then start it with `start.cmd` or `sh start.sh`. Your datasets and results stay as they are.
+
 ## 0.7.6.1 - 2026-12-22
 
 ### Fixed

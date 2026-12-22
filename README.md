@@ -104,7 +104,7 @@ Before writing the plan, the agent takes in a dataset 16 images at a time:
 
 | The plan | Fixing by hand |
 |:---|:---|
-| ![The plan: labels, what to leave out, references and samples.](docs/images/plan.en.png) | ![An image with the AI's outlines, editing tools and the list of objects.](docs/images/loupe.en.png) |
+| ![The plan: ten labels, each with a description, and what to leave out.](docs/images/plan.en.png) | ![An image with the AI's outlines, editing tools and the list of objects.](docs/images/loupe.en.png) |
 
 | Values read from images | The library |
 |:---|:---|

@@ -6,6 +6,7 @@
 import type { GalleryItem, ObjectSet } from "@/api/types";
 import { t } from "@/i18n";
 import { errorText } from "@/lib/errorText";
+import { objectCount } from "@/lib/objectCount";
 import { planQuery, type PlanRef } from "@/lib/route";
 import { useApi } from "@/lib/useApi";
 import { ImageSet } from "./ImageSet";
@@ -28,7 +29,7 @@ export function PlanImages({ datasetId, plan }: { datasetId: string; plan: PlanR
       colors={colors.data?.colors ?? {}}
       plan={judged}
       title={t("compare.dataset")}
-      note={t("objects.count", { count: found.data.items.length })}
+      note={objectCount("image", found.data.items.length)}
     />
   );
 }

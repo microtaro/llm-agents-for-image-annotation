@@ -104,7 +104,7 @@ AI はあなたの PC の Claude Code か Codex の CLI で動きます。アノ
 
 | 計画書 | 手で直す |
 |:---|:---|
-| ![計画書: 10種類のラベル、アノテーションしないもの、参照の画像。](docs/images/plan.ja.png) | ![AI の輪郭とラベルが描かれた画像、直すための道具、物の一覧。](docs/images/loupe.ja.png) |
+| ![計画書: 10種類のラベルとその説明、アノテーションしないもの。](docs/images/plan.ja.png) | ![AI の輪郭とラベルが描かれた画像、直すための道具、物の一覧。](docs/images/loupe.ja.png) |
 
 | 読み取った値 | ライブラリ |
 |:---|:---|

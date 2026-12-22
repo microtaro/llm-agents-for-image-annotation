@@ -9,13 +9,28 @@ import { LabelColors } from "@/components/LabelColors";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { LIBRARY_CARD, resetLibraryLook, setDisplay, useDisplay } from "@/lib/display";
+import { shiftInto, widthIn } from "@/lib/menuPlace";
 import { usePlanSeen } from "@/lib/planParts";
 import { type PlanRef, planQuery } from "@/lib/route";
 import { invalidate, useApi } from "@/lib/useApi";
 
+const WIDEST = 640;
+
+/** The menu whole in the pane that would cut it (the part of the page that scrolls by itself). */
+function place(details: HTMLDetailsElement) {
+  const menu = details.lastElementChild;
+  if (!details.open || !(menu instanceof HTMLElement)) return;
+  let pane: Element | null = details.parentElement;
+  while (pane && getComputedStyle(pane).overflowX === "visible") pane = pane.parentElement;
+  const room = (pane ?? document.documentElement).getBoundingClientRect();
+  menu.style.translate = "";
+  menu.style.maxWidth = `${widthIn(room, WIDEST)}px`;
+  menu.style.translate = `${shiftInto(menu.getBoundingClientRect(), room)}px`;
+}
+
 export function LooksMenu({ children }: { children: ReactNode }) {
   return (
-    <details className="relative">
+    <details className="relative" onToggle={(e) => place(e.currentTarget)}>
       <summary
         aria-label={t("looks.open")}
         title={t("looks.open")}
@@ -23,7 +38,7 @@ export function LooksMenu({ children }: { children: ReactNode }) {
       >
         <Eye className="size-4" aria-hidden />
       </summary>
-      <div className="absolute right-0 z-30 mt-1 flex w-max max-w-[min(90vw,640px)] flex-col gap-2 rounded-md border border-line bg-sheet p-3 shadow-md">
+      <div className="absolute right-0 z-30 mt-1 flex w-max flex-col gap-2 rounded-md border border-line bg-sheet p-3 shadow-md">
         {children}
       </div>
     </details>

@@ -2,8 +2,10 @@
 // overall map's three stages (step 21; five in the step 6 design, the mockup's 1-1). Its screens
 // are chosen at the top as a dataset's (definition 60.2): taking in, deleting, writing out.
 import { QuitButton } from "@/components/QuitButton";
+import { type ScreenChoice, ScreenMenu } from "@/components/ScreenMenu";
 import { SettingsButton } from "@/components/SettingsButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { FolderDown, FolderUp, Trash2 } from "lucide-react";
 import type { DatasetSummary } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
@@ -35,6 +37,12 @@ export function Library() {
   const display = useDisplay();
   // The screen, and the datasets chosen on it (user 2026-10-15, definition 60.2).
   const [screen, setScreen] = useLibraryScreen();
+  // Taking in goes up into the app, writing out down to a folder (user 2026-12-22).
+  const screens: ScreenChoice<LibraryScreen>[] = [
+    { key: "import", name: t("library.screen.import"), icon: FolderUp },
+    { key: "delete", name: t("library.screen.delete"), icon: Trash2 },
+    { key: "export", name: t("library.screen.export"), icon: FolderDown },
+  ];
   const [picks, setPicks] = useLibraryPicks(screen);
   const chosen = datasets.filter((d) => picks.includes(d.id));
   // Any number in both: making from several datasets' images, tidying several.
@@ -56,27 +64,17 @@ export function Library() {
       <div className="min-h-screen">
         {/* The same top row as inside a dataset (agent app 4.1): the place, then what goes on,
           the operations, the settings and the theme at the right end. */}
-        <header className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-line bg-sheet px-5 py-2.5">
-          {/* The place and its screen, as a dataset's top row (definition 60.2). */}
-          <h1 className="m-0 text-title">{t("library.title")}</h1>
-          <span aria-hidden className="text-title text-muted-foreground">
-            {t("gallery.path.separator")}
-          </span>
-          <select
-            aria-label={t("apply.screen")}
-            className="rounded-md border border-line bg-surface px-2 py-0.5 text-title font-semibold"
-            value={screen}
-            onChange={(e) => setScreen(e.target.value as LibraryScreen)}
-          >
-            <option value="import">{t("library.screen.import")}</option>
-            <option value="delete">{t("library.screen.delete")}</option>
-            <option value="export">{t("library.screen.export")}</option>
-          </select>
-          <span className="flex-1" />
-          <JobsButton datasetId={null} />
-          <SettingsButton />
-          <ThemeToggle />
-          <QuitButton />
+        <header className="bg-sheet">
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 px-5 py-2.5">
+            <h1 className="m-0 text-title">{t("library.title")}</h1>
+            <span className="flex-1" />
+            <JobsButton datasetId={null} />
+            <SettingsButton />
+            <ThemeToggle />
+            <QuitButton />
+          </div>
+          {/* Its screens, as a dataset's (definition 60.2). */}
+          <ScreenMenu screens={screens} current={screen} onChoose={setScreen} />
         </header>
 
         <main className="mx-auto flex max-w-[1360px] flex-col gap-4 px-7 pb-10 pt-6">

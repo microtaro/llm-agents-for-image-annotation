@@ -80,7 +80,7 @@ TIMES = (
 WORKERS = (
     "The workers (definition 35.1): 受付 / Guide (reception, the library's) and 担当 / Steward"
     " (steward, a dataset's); a worker is called by its name alone, no 係. A dataset's screens,"
-    " chosen at the top right (画面 / Screen): 計画 / Plan (instruction), AI でアノテーションする /"
+    " chosen in the row at the top of the right: 計画 / Plan (instruction), AI でアノテーションする /"
     " Annotate with AI and 学習に使う・外す / Use for training or not (production); the library's:"
     " 取り込む / Take in, 削除する / Delete and 書き出す / Write out; no numbers, never 実施 or Apply."
 )

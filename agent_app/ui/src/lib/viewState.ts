@@ -87,38 +87,40 @@ export function useLibraryPicks(screen: LibraryScreen): [string[], (ids: string[
   return [picks, (ids) => set(ids.length ? JSON.stringify(ids) : null)];
 }
 
-/** The values a person changed in the run being decided (definition 40.2): of a worker's box
- * by its id, of the person's own run by the dataset (null); the left's line and the right's bar
- * read the same, until it is decided, declined or withdrawn. */
-export type RunChanges = {
+/** The values a person changed in what they decide (definition 40.2): of a worker's box by its id
+ * (a run's, a new dataset's name and purpose), of the person's own run by the dataset (null); the
+ * left's line and the right's bar read the same, until it is decided, declined or withdrawn. */
+export type BoxChanges = {
   image_ids?: string[];
   model?: string;
   effort?: string;
   budget_per_image_usd?: string;
+  name?: string;
+  purpose?: string;
 };
-const runChangesKey = (datasetId: string, boxId: string | null) =>
-  `agent-app.run-changes.${datasetId}.${boxId ?? "own"}`;
+const boxChangesKey = (datasetId: string, boxId: string | null) =>
+  `agent-app.box-changes.${datasetId}.${boxId ?? "own"}`;
 
-export function useRunChanges(
+export function useBoxChanges(
   datasetId: string,
   boxId: string | null,
-): [RunChanges, (next: RunChanges) => void] {
-  const [value, set] = useStored(runChangesKey(datasetId, boxId));
+): [BoxChanges, (next: BoxChanges) => void] {
+  const [value, set] = useStored(boxChangesKey(datasetId, boxId));
   return [
-    value ? (JSON.parse(value) as RunChanges) : {},
+    value ? (JSON.parse(value) as BoxChanges) : {},
     (next) => set(Object.keys(next).length ? JSON.stringify(next) : null),
   ];
 }
 
-/** The same values, read where no hook can be (a "1" typed in the talk decides the box). */
-export function runChangesOf(datasetId: string, boxId: string | null): RunChanges {
-  const value = readStored(runChangesKey(datasetId, boxId));
-  return value ? (JSON.parse(value) as RunChanges) : {};
+/** The same values, read where no hook can be (deciding several boxes at once). */
+export function boxChangesOf(datasetId: string, boxId: string | null): BoxChanges {
+  const value = readStored(boxChangesKey(datasetId, boxId));
+  return value ? (JSON.parse(value) as BoxChanges) : {};
 }
 
-/** Gone with the run it was of: decided, declined or withdrawn. */
-export function dropRunChanges(datasetId: string, boxId: string | null) {
-  write(runChangesKey(datasetId, boxId), null);
+/** Gone with what it was of: decided, declined or withdrawn. */
+export function dropBoxChanges(datasetId: string, boxId: string | null) {
+  write(boxChangesKey(datasetId, boxId), null);
 }
 
 /** The object last chosen in the loupe, marked on its table row after closing (Astra

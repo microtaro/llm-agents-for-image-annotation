@@ -355,16 +355,16 @@ def _replace_older_runs(db, made, actor):
     return replaced
 
 
-def withdraw_passed(db, chat_id, keep):
-    """The waiting boxes the answers of a chat made, but those of keep, withdrawn: the talk went
-    on to a newer question or proposal (agent_chat.moved_on). One made outside a talk (through
-    MCP) is of none of its answers and stays."""
+def withdraw_passed(db, chat_id, listed):
+    """The waiting boxes the answers of a chat made, but those listed in its newest line,
+    withdrawn: the talk went on to a newer question or proposal (agent_chat.moved_on). One made
+    outside a talk (through MCP) is of none of its answers and stays."""
     for row in db.execute(
         "SELECT * FROM proposals WHERE chat_id=? AND from_event_id IS NOT NULL"
         " ORDER BY created_at",
         (chat_id,),
     ):
-        if is_waiting(row) and row["id"] not in keep:
+        if is_waiting(row) and row["id"] not in listed:
             _withdraw(db, row, {"kind": "passed"}, actors.SERVER)
 
 

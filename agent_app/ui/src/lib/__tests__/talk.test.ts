@@ -10,6 +10,8 @@ import {
   rightOfShown,
   type RightNow,
   runParts,
+  answeredIn,
+  choicesOf,
   numbered,
   withdrawnWhy,
   targetsOf,
@@ -381,14 +383,39 @@ describe("a number sent alone in the talk", () => {
   it("chooses an option of what waits by the newest line", () => {
     const at = (id: number, kind: string, closed: string | null = null) =>
       ({ id, kind, text: "", closed_at: closed, data: null }) as unknown as AgentEvent;
-    const waiting = [box({ id: "p", state: "open", waiting: true })];
     const talk = [at(1, "ai"), at(2, "question"), at(3, "human"), at(4, "ai")];
-    expect(numbered(talk, waiting, new Map([["p", 1]])).question?.id).toBe(2);
+    expect(numbered(talk, ["p"], new Map([["p", 1]])).question?.id).toBe(2);
     // One line's question and proposal: the question first.
-    expect(numbered(talk, waiting, new Map([["p", 2]])).question?.id).toBe(2);
-    expect(numbered(talk, waiting, new Map([["p", 4]])).box?.id).toBe("p");
+    expect(numbered(talk, ["p"], new Map([["p", 2]])).question?.id).toBe(2);
+    // Its proposal listed again in an answer after it: the question still.
+    expect(numbered(talk, ["p"], new Map([["p", 4]])).question?.id).toBe(2);
     const answered = [at(1, "ai"), at(2, "question", "2026-12-24"), at(3, "ai")];
-    expect(numbered(answered, waiting, new Map([["p", 1]])).box?.id).toBe("p");
+    expect(numbered(answered, ["p"], new Map([["p", 1]])).line).toBe(1);
     expect(numbered(answered, [], new Map())).toEqual({});
+  });
+
+  // User 2026-12-24 (definition 87.1): "delete #53 and #52" made two at once, and a "1" would have
+  // decided the second. What waits is asked in one line, each by its number.
+  it("numbers the boxes asked about in one line, a decided one keeping its number", () => {
+    const line = (id: number, proposal_ids: string[]) =>
+      ({
+        id,
+        kind: "ai",
+        text: "",
+        closed_at: null,
+        data: { proposal_ids },
+      }) as unknown as AgentEvent;
+    // a listed again with b.
+    const lineOf = answeredIn([line(1, ["a"]), line(2, ["a", "b"]), line(3, [])]);
+    expect([...lineOf]).toEqual([
+      ["a", 2],
+      ["b", 2],
+    ]);
+    const a = box({ id: "a", state: "applied", waiting: false });
+    const b = box({ id: "b" });
+    const said = (boxes: Proposal[]) =>
+      choicesOf(boxes).map((c) => `${c.what} ${c.boxes.map((x) => x.id).join()}`);
+    expect(said([a, b])).toEqual(["do a", "do b", "all b", "none b"]);
+    expect(said([b])).toEqual(["do b", "leave b"]);
   });
 });

@@ -284,15 +284,14 @@ def add(
     by_actor=None,
     chat_id=None,
     proposes=False,
-    keep=(),
     **extra,
 ):
     """One line of a worker's chat; by_actor is who wrote it (definition 21.2): the worker
     itself, the server for its notes, else as given (the person, a worker handing over). A
     chat given (or a job's) is the line's place and worker (the reception's box of a dataset
     is told in the library's talk, 48.2); a deleted one gives way to the worker's latest.
-    A question, or a line that proposes, is what waits in its chat from then on (moved_on);
-    keep: the boxes made before it that still do."""
+    A question, or a line that proposes, is what waits in its chat from then on (moved_on):
+    what of before still does is in it (its data's proposal_ids)."""
     with db.transaction():
         given = chat_id or (
             extra.get("job_id") and job_chat(db, job_row(db, extra["job_id"]))
@@ -332,19 +331,19 @@ def add(
         event_id = db.one("SELECT last_insert_rowid()")[0]
         if proposes or kind == "question":
             shown = (extra.get("data") or {}).get("proposal_ids") or []
-            moved_on(db, chat_id, event_id, {*shown, *keep})
+            moved_on(db, chat_id, event_id, set(shown))
         return event_id
 
 
-def moved_on(db, chat_id, event_id, keep):
+def moved_on(db, chat_id, event_id, listed):
     """The talk went on to a newer question or proposal (event_id): what waited in it before
-    waits no more, its questions closed and its boxes withdrawn but those of keep (definition
-    87; user 2026-12-24: a proposal the person had turned from still waited, and a "1" sent
-    for the question after it decided it)."""
+    waits no more, its questions closed and its boxes withdrawn but those listed in that line
+    (definition 87; user 2026-12-24: a proposal the person had turned from still waited, and a
+    "1" sent for the question after it decided it)."""
     from .proposals import withdraw_passed  # a box tells its chat
 
     close_questions(db, chat_id, but=event_id)
-    withdraw_passed(db, chat_id, keep)
+    withdraw_passed(db, chat_id, listed)
 
 
 def event_out(row):

@@ -38,7 +38,7 @@ from .drafts import plan_at, plan_facts, plan_of
 from .errors import ApiError
 from .gallery import gallery
 from .handoff import handoff
-from .jobs import keep_said
+from .jobs import job_chat, keep_said
 from .notes import latest_notes
 from .object_types import check_show, show_schema, show_words
 from .past_requirements import past_requirements
@@ -114,7 +114,7 @@ def answer_schema(agent):
         # 10-09: "the save proposal waits" had no way to it).
         "boxes": {"type": "array", "items": text},
         # Waiting proposals made before in this chat that the person still wants, when this
-        # answer makes a new one: the others are withdrawn (definition 87).
+        # answer makes a new one: listed again beside it, the others withdrawn (definition 87).
         "keep": {"type": "array", "items": text},
     }
     if worker.place == "dataset":
@@ -631,16 +631,26 @@ class Answers:
         # otherwise (definition 74, 76; 2026-10-29: the line showed one withdrawn under the
         # title of the one that waited).
         made = [b["id"] for b in made_boxes(db, job, agent) if b["state"] == "open"]
-        waiting = {r["id"] for r in boxes_in_talk(db, place, agent)}
-        pointed = [b for b in said.get("boxes") or [] if b in waiting and b not in made]
+        # The person is asked in one line (87.1), the newest that names a box: beside new boxes,
+        # the older ones they still want are listed again, first; an answer about one that waits
+        # in this chat lists again all that do; after a question, only what the answer is about.
+        waiting = [r for r in boxes_in_talk(db, place, agent) if r["id"] not in made]
+        chat = job_chat(db, job)
+        here = {r["id"] for r in waiting if chat and r["chat_id"] == chat}
+        wanted = {*(said.get("boxes") or [])}
+        if "question" not in ready:
+            if made:
+                wanted |= {*(said.get("keep") or [])}
+            elif wanted & here:
+                wanted |= here
+        older = [r["id"] for r in waiting if r["id"] in wanted]
         data = {
             **({"show": ready["show"]} if "show" in ready else {}),
-            "proposal_ids": [*made, *dict.fromkeys(pointed)],
+            "proposal_ids": [*older, *made],
         }
-        # New boxes are what waits in the chat from this line on, with those it keeps; after a
-        # question, only what is in its line (87).
-        kept = [] if "question" in ready else said.get("keep") or []
-        extra = {**extra, "proposes": bool(made), "keep": kept}
+        # New boxes, or a question, are what waits in the chat from this line on, with what is
+        # listed in it (87).
+        extra = {**extra, "proposes": bool(made)}
         message = (said.get("message") or "").strip()
         if "question" in ready:
             # What the worker says before its question, a line of its own above it (user

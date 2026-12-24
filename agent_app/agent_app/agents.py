@@ -40,10 +40,15 @@ KEEP_WORDS = (
     "What waits in this chat is what your answer asks or proposes last. When it asks a"
     " question, the server withdraws the proposals made before in this chat that still wait"
     " (the person asks again for one they want). When it makes a new proposal, it withdraws"
-    " them except the ids you give in keep: give every one the person still wants (asked for"
-    " one thing after another without deciding, make A, then make B too, they want them all),"
-    " and leave out one they turned from and one your new proposal takes the place of. keep is"
-    " [] with a question, or when none waits."
+    " them except the ids you give in keep, listed again in your line with the new one (the"
+    " screen numbers them, with both and neither): give every one the person still wants (asked"
+    " for one thing after another without deciding, make A, then make B too, they want them"
+    " all), and leave out one they turned from and one your new proposal takes the place of."
+    " keep is [] with a question, or when none waits. When the person says in words to do what"
+    " waits (yes, do both), you cannot decide it and never propose it again: give its ids in"
+    " boxes (the screen lists all that waits again in your line, numbered, with both) and say in"
+    " one sentence that they decide it by sending only the number shown there, or by pressing its"
+    " button. Never tell them to send words such as both or yes: words decide nothing."
 )
 
 

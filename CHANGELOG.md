@@ -4,6 +4,25 @@ The main changes in each version. A version is a tag and a [release](https://git
 
 [日本語](CHANGELOG.ja.md)
 
+## 0.7.6.4 - 2026-12-24
+
+### Changed
+
+- When several decisions wait for you in a chat, they are now together in its newest message, with one numbered list: each decision, then "Both" and "Neither" ("All of them" and "None of them" for three or more). Before, each stayed in its own message. An earlier message has a link to the newest one.
+- The numbers stay the same after you decide one: the second decision is still 2. "Both" and "Neither" then become "The rest too" and "Not the rest".
+- When you choose all of them and one starts annotating with AI, a window first shows the plan, the model, the cost and the limit.
+- When you write "do both" in the chat, the AI cannot decide for you. It lists the decisions again, and you choose with a number or a button.
+
+### Fixed
+
+- When one answer made two decisions ready, a number worked only for the second.
+- If you changed the name or the purpose of a new dataset in the chat and then sent "1", the dataset was made with the old ones.
+- While a question waits for your answer, a number now always answers the question. It could carry out a decision shown again below the question.
+
+### Updating from an earlier version
+
+Run `git pull` in the app's folder, then start it with `start.cmd` or `sh start.sh`. Your datasets and results stay as they are.
+
 ## 0.7.6.3 - 2026-12-24
 
 ### Changed

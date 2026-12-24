@@ -329,18 +329,53 @@ function kept(preview: Record<string, unknown>): [string, Record<string, number>
 export const openQuestion = (lines: AgentEvent[]): AgentEvent | undefined =>
   lines.filter((e) => e.kind === "question" && !e.closed_at).at(-1);
 
-/** What a number sent alone in a talk chooses an option of (definition 87): what waits in it, a
- * question or a proposal, by the newest line; in one line, the question. waiting: the boxes
- * waiting in the talk, by the line each is answered in (firstLine), oldest first. */
+/** The boxes a line names, in its order. */
+const boxesOf = (line: AgentEvent): string[] =>
+  Array.isArray(line.data?.proposal_ids) ? line.data.proposal_ids.map(textOf) : [];
+
+/** The line each box of a talk is answered in (definitions 18.1, 87.1): the newest that names it
+ * (the server lists again there all that still waits). An earlier line leads to it. */
+export function answeredIn(lines: AgentEvent[]): Map<string, number> {
+  const lineOf = new Map<string, number>();
+  for (const line of lines) for (const id of boxesOf(line)) lineOf.set(id, line.id);
+  return lineOf;
+}
+
+/** What a number sent alone in a talk chooses an option of (definition 87): the question open in
+ * it, else the boxes of its newest line. A new proposal closes the question, so a later line of
+ * boxes only lists again what waits beside it. waiting: the boxes waiting in the talk; lineOf:
+ * answeredIn. */
 export function numbered(
   lines: AgentEvent[],
-  waiting: Proposal[],
-  firstLine: Map<string, number>,
-): { question?: AgentEvent; box?: Proposal } {
+  waiting: string[],
+  lineOf: Map<string, number>,
+): { question?: AgentEvent; line?: number } {
   const question = openQuestion(lines);
-  const box = waiting.at(-1);
-  if (question && (!box || question.id >= (firstLine.get(box.id) ?? 0))) return { question };
-  return box ? { box } : {};
+  if (question) return { question };
+  const line = Math.max(0, ...waiting.map((id) => lineOf.get(id) ?? 0));
+  return line ? { line } : {};
+}
+
+/** The options of the boxes a line asks about (definition 87.1), numbered in order: one box, do
+ * it or not; more, each of them, all, none. A box decided keeps its number (closed up, a "2" sent
+ * next for the second would have declined it); all and none are of those still waiting. */
+export interface Choice {
+  what: "do" | "leave" | "all" | "none";
+  boxes: Proposal[];
+}
+
+export function choicesOf(boxes: Proposal[]): Choice[] {
+  const waiting = boxes.filter((b) => b.waiting);
+  if (boxes.length === 1)
+    return [
+      { what: "do", boxes },
+      { what: "leave", boxes },
+    ];
+  return [
+    ...boxes.map((b): Choice => ({ what: "do", boxes: [b] })),
+    { what: "all", boxes: waiting },
+    { what: "none", boxes: waiting },
+  ];
 }
 
 /** Why the server withdrew a waiting box, as [key, values] for t(), by name (definition

@@ -4,7 +4,7 @@
 // the answer going (what the worker is doing now, stop), the field, and a number alone answering
 // a question or a box. How the right follows the talk is the place's (TalkRight); the right never
 // changes the left, and what it shows goes with the words (looking).
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import type {
@@ -22,13 +22,12 @@ import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { calledName } from "@/lib/library";
 import { typedNumber } from "@/lib/cardView";
-import type { PlanTarget } from "@/lib/decisions";
+import { type PlanTarget, workersAnswering } from "@/lib/decisions";
 import { answeringJobs, answeringSince, doingWords, secondsSince, useNow } from "@/lib/elapsed";
 import { errorText } from "@/lib/errorText";
 import { waitText } from "@/lib/work";
-import { applyBox, declineBox } from "@/lib/propose";
-import { decideRun, runDecisionBody } from "@/lib/runDecision";
 import {
+  answeredIn,
   focusAsk,
   hasNew,
   historyWords,
@@ -42,7 +41,6 @@ import {
 } from "@/lib/talk";
 import { queryClient, useApi } from "@/lib/useApi";
 import {
-  dropRunChanges,
   placeKey,
   toLineOfBox,
   useAskDraft,
@@ -53,6 +51,7 @@ import {
 } from "@/lib/viewState";
 import { AskForm } from "./AskForm";
 import { ChatList } from "./ChatList";
+import { BoxChoices } from "./BoxChoices";
 import { ProposalReply } from "./ProposalReply";
 import { WorkEvent } from "./WorkEvent";
 
@@ -135,19 +134,15 @@ export function Talk({
   const proposals = useApi<{ proposals: Proposal[] }>(`${base}/proposals`);
   const boxOf = (id: string) => proposals.data?.proposals.find((p) => p.id === id);
   const [text, setText] = useAskDraft(key, agent, events.previous ? null : chat);
-  // A proposal is answered in the first line it is in (definition 18.1); a later line pointing
-  // at it leads to it.
-  const firstLine = new Map<string, number>();
-  for (const line of lines) {
-    const ids = Array.isArray(line.data?.proposal_ids) ? (line.data.proposal_ids as string[]) : [];
-    for (const id of ids) if (!firstLine.has(id)) firstLine.set(id, line.id);
-  }
-  const waitingHere = [...firstLine.keys()]
-    .map((id) => boxOf(id))
-    .filter((box): box is Proposal => Boolean(box && box.waiting));
-  const asks = numbered(lines, waitingHere, firstLine);
-  // The heavy decision whose check is open in its line ("1" typed, or pressed once).
-  const [confirmId, setConfirmId] = useState<string | null>(null);
+  // The line each box is answered in (definition 87.1), and the boxes a line asks about.
+  const lineOf = answeredIn(lines);
+  const askedIn = (line: number) =>
+    [...lineOf]
+      .filter(([, at]) => at === line)
+      .map(([id]) => boxOf(id))
+      .filter((box): box is Proposal => Boolean(box));
+  const waiting = [...lineOf.keys()].filter((id) => boxOf(id)?.waiting);
+  const asks = numbered(lines, waiting, lineOf);
 
   // While the worker works or answers, everything shown is read again by the one watch of the
   // line of work (lib/workWatch).
@@ -173,7 +168,7 @@ export function Talk({
       setChat(agent, other);
   }, [unreadFrom, agent, info, events.data, key, setChat]);
   // The lines shown: a box's outcome is said by its card when the card is in this talk.
-  const shownLines = lines.filter((e) => !toldByCard(e, firstLine));
+  const shownLines = lines.filter((e) => !toldByCard(e, lineOf));
   const firstUnread =
     unreadFrom === null
       ? undefined
@@ -251,8 +246,6 @@ export function Talk({
       void queryClient.invalidateQueries();
     }
   }
-  const toBox = (id: string) =>
-    document.querySelector(`[data-box="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" });
   // A question's option chosen (definitions 26.4, 33.3, 34.2, 48.5): the server writes its plan
   // (a dataset's) as the person's and sends its words, as shown here, on.
   const answer = (event: AgentEvent, option: number) => {
@@ -282,30 +275,15 @@ export function Talk({
       else answer(asks.question, choice - 1);
       return true;
     }
-    const box = asks.box;
-    if (!box || choice > 2) return false;
-    setText("");
-    toBox(box.id);
-    const heavy = (box.preview?.card as { weight?: string } | undefined)?.weight === "heavy";
-    if (choice === 1 && heavy && confirmId !== box.id) {
-      setConfirmId(box.id);
-      return true;
-    }
-    setConfirmId(null);
-    // A run with what the person changed on the right (definition 40.2), else the box as it is.
-    const decide = () =>
-      box.tool === "run_start" && box.dataset_id
-        ? decideRun(box.dataset_id, box, runDecisionBody(box.dataset_id, box, {}, []), null, chat)
-        : applyBox(box.id, undefined, chat);
-    void act(
-      () =>
-        choice === 1
-          ? decide().then(() => right.decided?.(box))
-          : declineBox(box.id, chat).then(
-              () => box.dataset_id && dropRunChanges(box.dataset_id, box.id),
-            ),
-      t(choice === 1 ? "band.decided" : "band.declined"),
+    const option = document.querySelector<HTMLButtonElement>(
+      `[data-choices="${asks.line ?? ""}"] [data-choice="${choice}"]`,
     );
+    if (!option) return false;
+    setText("");
+    option.scrollIntoView({ block: "center" });
+    // One that cannot be chosen now says why, as its button does.
+    if (option.disabled) toast.info(option.title || t("band.decided"));
+    else option.click();
     return true;
   };
   const send = (words: string) => {
@@ -417,7 +395,7 @@ export function Talk({
             boxOnRight={right.boxOnRight}
             showOnRight={right.shownOnRight(event)}
             noteOnRight={
-              event.kind === "note" && !runEndCarded(event, firstLine, boxOf)
+              event.kind === "note" && !runEndCarded(event, lineOf, boxOf)
                 ? (right.noteOnRight?.(event) ?? null)
                 : null
             }
@@ -430,21 +408,45 @@ export function Talk({
             onGo={right.go}
             reply={(id, lineId) => {
               const box = boxOf(id);
-              if (!box || firstLine.get(id) !== lineId) return null;
-              return (
-                <ProposalReply
-                  key={id}
-                  datasetId={box.dataset_id}
-                  box={box}
+              if (!box) return null;
+              // Listed again in a later line: the way there (definition 87.1).
+              if (lineOf.get(id) !== lineId)
+                return (
+                  <Button
+                    key={id}
+                    variant="link"
+                    size="small"
+                    className="h-auto max-w-full self-start whitespace-normal text-left"
+                    onClick={() => setLineToShow(`box:${id}`)}
+                  >
+                    {box.title}
+                  </Button>
+                );
+              const asked = askedIn(lineId);
+              const only = asked.length === 1;
+              const choices = asked.some((b) => b.waiting) && (
+                <BoxChoices
+                  line={lineId}
+                  boxes={asked}
                   chat={chat}
-                  onSeeOnRight={box.dataset_id ? right.seeBox : undefined}
-                  onRight={right.boxOnRight(id)}
-                  onSeePlan={right.seePlan}
+                  numbered={asks.line === lineId}
+                  writing={workersAnswering(agents.data?.agents ?? [])}
                   onDecided={right.decided}
-                  numbered={asks.box?.id === id}
-                  confirming={confirmId === id}
-                  onConfirming={(open) => setConfirmId(open ? id : null)}
                 />
+              );
+              return (
+                <Fragment key={id}>
+                  <ProposalReply
+                    box={box}
+                    number={only ? null : asked.indexOf(box) + 1}
+                    onSeeOnRight={box.dataset_id ? right.seeBox : undefined}
+                    onRight={right.boxOnRight(id)}
+                    onSeePlan={right.seePlan}
+                  >
+                    {only && choices}
+                  </ProposalReply>
+                  {!only && box === asked.at(-1) && choices}
+                </Fragment>
               );
             }}
             onShow={right.seeShown ? (shown) => right.seeShown?.(shown, event) : undefined}
@@ -481,23 +483,6 @@ export function Talk({
                 : undefined
             }
           />
-        )}
-        {/* More than one waiting: each is in its own line; here the way to each. */}
-        {waitingHere.length > 1 && (
-          <li className="flex flex-wrap items-center gap-x-2 text-xs">
-            <b>{t("reply.others", { count: waitingHere.length })}</b>
-            {waitingHere.map((box) => (
-              <Button
-                key={box.id}
-                variant="link"
-                size="small"
-                className="h-auto max-w-full whitespace-normal text-left"
-                onClick={() => toBox(box.id)}
-              >
-                {box.title}
-              </Button>
-            ))}
-          </li>
         )}
         <li ref={end} aria-hidden />
       </ol>

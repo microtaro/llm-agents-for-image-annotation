@@ -174,6 +174,8 @@ export function typedNumber(text: string): number | null {
   // full stop and "ban" (the number's word) are made from their code points (a formatter writes
   // escapes back as the characters).
   const [stop, ban] = [0x3002, 0x756a].map((c) => String.fromCharCode(c));
-  const found = new RegExp(`^\\s*([1-9])\\s*[.${stop}${ban}]?\\s*$`).exec(text.normalize("NFKC"));
+  const found = new RegExp(`^\\s*([1-9][0-9]?)\\s*[.${stop}${ban}]?\\s*$`).exec(
+    text.normalize("NFKC"),
+  );
   return found ? Number(found[1]) : null;
 }

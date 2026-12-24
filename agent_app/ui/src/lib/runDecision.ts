@@ -15,11 +15,11 @@ import {
 import { targetsOf } from "./talk";
 import { invalidate, useApi, usePosted } from "./useApi";
 import {
-  dropRunChanges,
-  type RunChanges,
-  runChangesOf,
+  dropBoxChanges,
+  type BoxChanges,
+  boxChangesOf,
   usePicks,
-  useRunChanges,
+  useBoxChanges,
 } from "./viewState";
 
 /** A run of Apply (samples are the plan's): the rings and the bar show it, not a band. */
@@ -35,7 +35,7 @@ export function openRunBox(proposals: Proposal[]): Proposal | null {
 /** The values the person changed on a box, as deciding records them ({key: [before, after]},
  * the server's proposals.changes): said on the box while it waits as its record says them once
  * decided (user 2026-10-27: the box's title still said 44 images with 2 chosen). */
-export function changesOf(box: Proposal, changes: RunChanges): Record<string, [unknown, unknown]> {
+export function changesOf(box: Proposal, changes: BoxChanges): Record<string, [unknown, unknown]> {
   return Object.fromEntries(
     Object.entries(changes)
       .filter(([key, value]) => JSON.stringify(box.args[key]) !== JSON.stringify(value))
@@ -44,7 +44,7 @@ export function changesOf(box: Proposal, changes: RunChanges): Record<string, [u
 }
 
 /** Its images: the worker's with the person's changes, else the person's own. */
-export function runImages(box: Proposal | null, changes: RunChanges, picks: string[]): string[] {
+export function runImages(box: Proposal | null, changes: BoxChanges, picks: string[]): string[] {
   if (!box) return picks;
   return changes.image_ids ?? targetsOf(box);
 }
@@ -53,7 +53,7 @@ export function runImages(box: Proposal | null, changes: RunChanges, picks: stri
 export function runDecisionBody(
   datasetId: string,
   box: Proposal | null,
-  changes: RunChanges,
+  changes: BoxChanges,
   picks: string[],
 ): DecisionBody {
   if (box)
@@ -74,7 +74,7 @@ export function useRunDecision(datasetId: string) {
   const proposals = useApi<{ proposals: Proposal[] }>(`/v1/datasets/${datasetId}/proposals`);
   const box = openRunBox(proposals.data?.proposals ?? []);
   const [picks, setPicks] = usePicks(datasetId, "production.annotate");
-  const [changes, setChanges] = useRunChanges(datasetId, box?.id ?? null);
+  const [changes, setChanges] = useBoxChanges(datasetId, box?.id ?? null);
   const images = runImages(box, changes, picks);
   return {
     box,
@@ -83,7 +83,7 @@ export function useRunDecision(datasetId: string) {
     body: images.length ? runDecisionBody(datasetId, box, changes, picks) : null,
     setImages: (ids: string[]) =>
       box ? setChanges({ ...changes, image_ids: ids }) : setPicks(ids),
-    setValues: (values: RunChanges) => setChanges({ ...changes, ...values }),
+    setValues: (values: BoxChanges) => setChanges({ ...changes, ...values }),
   };
 }
 
@@ -101,9 +101,25 @@ export function heavyOf(preview: Record<string, unknown> | null | undefined): bo
   return (preview?.card as { weight?: string } | undefined)?.weight === "heavy";
 }
 
-/** Decide it: a worker's box with the person's changes (definition 40.1), or the person's own
- * run as its preview showed it (definition 11.6). The changes go with it; chat: the chat it is
- * decided in (definition 81). */
+/** Decide a worker's box, a run or any other, with what the person changed in it (definition
+ * 40.1): the one way, by its button, by a number sent in the talk and with others at once (user
+ * 2026-12-24: a new dataset renamed in its card was made by its old name when "1" was sent).
+ * chat: the chat it is decided in (definition 81). */
+export async function decideBox(box: Proposal, chat?: number | null): Promise<void> {
+  const place = box.dataset_id ?? "";
+  const changes = boxChangesOf(place, box.id);
+  await applyBox(box.id, Object.keys(changes).length ? changes : undefined, chat);
+  dropBoxChanges(place, box.id);
+}
+
+/** Not decided: declined, what the person changed in it let go. */
+export async function leaveBox(box: Proposal, chat?: number | null): Promise<void> {
+  await declineBox(box.id, chat);
+  dropBoxChanges(box.dataset_id ?? "", box.id);
+}
+
+/** Decide a run: a worker's box, or the person's own run as its preview showed it (definition
+ * 11.6). */
 export async function decideRun(
   datasetId: string,
   box: Proposal | null,
@@ -111,13 +127,11 @@ export async function decideRun(
   shown: Preview | null,
   chat?: number | null,
 ): Promise<void> {
-  if (box) {
-    const changes = runChangesOf(datasetId, box.id);
-    await applyBox(box.id, Object.keys(changes).length ? changes : undefined, chat);
-  } else {
+  if (box) await decideBox(box, chat);
+  else {
     await decideNow(datasetId, decidedBody(body, shown?.args ?? body.args, null), chat);
+    dropBoxChanges(datasetId, null);
   }
-  dropRunChanges(datasetId, box?.id ?? null);
   invalidate(datasetId);
 }
 
@@ -128,14 +142,16 @@ export async function letGo(
   clearPicks: () => void,
   chat?: number | null,
 ) {
-  if (box) await declineBox(box.id, chat);
-  else clearPicks();
-  dropRunChanges(datasetId, box?.id ?? null);
+  if (box) await leaveBox(box, chat);
+  else {
+    clearPicks();
+    dropBoxChanges(datasetId, null);
+  }
   invalidate(datasetId);
 }
 
 /** The bar's first line: whose run and how many images. */
-export function runWho(box: Proposal | null, changes: RunChanges, count: number): string {
+export function runWho(box: Proposal | null, changes: BoxChanges, count: number): string {
   if (!box) return t("decide.bar.own", { count });
   return t(Object.keys(changes).length ? "decide.bar.boxChanged" : "decide.bar.box", { count });
 }

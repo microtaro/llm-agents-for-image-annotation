@@ -102,7 +102,7 @@ describe("an answer typed in the talk", () => {
       typedNumber("1."),
       typedNumber("1枚で"),
       typedNumber("10"),
-    ]).toEqual([1, 2, 1, null, null]);
+    ]).toEqual([1, 2, 1, null, 10]);
   });
 });
 

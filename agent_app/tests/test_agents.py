@@ -1180,7 +1180,7 @@ def test_only_what_the_talk_is_on_waits_in_it(tmp_path, monkeypatch):
     # User 2026-12-24 (definition 87): a proposal the person had turned from still waited after
     # the worker's next question, and a "1" sent for the question decided it. What waited
     # before a newer question or proposal waits no more, but what the worker says is still
-    # wanted (four datasets asked for one after another, all decided later, in the records).
+    # wanted, listed again in the newer one's line: the person is asked in one line (87.1).
     async def body(app, client, dataset, ids):
         base = f"/v1/datasets/{dataset}"
         path = f"{base}/agents/steward"
@@ -1242,6 +1242,10 @@ def test_only_what_the_talk_is_on_waits_in_it(tmp_path, monkeypatch):
             boxes = (await client.get(f"{base}/proposals")).json()["proposals"]
             return {b["args"]["image_id"]: b for b in boxes}
 
+        async def listed():
+            events = (await client.get(f"{path}/events")).json()["events"]
+            return events[-1]["data"]["proposal_ids"]
+
         async def open_questions():
             events = (await client.get(f"{path}/events")).json()["events"]
             return [
@@ -1251,13 +1255,18 @@ def test_only_what_the_talk_is_on_waits_in_it(tmp_path, monkeypatch):
             ]
 
         a, b = ids["a.png"], ids["fail.png"]
-        # Asked for one after another: the worker keeps the first.
+        # Asked for one after another: the worker keeps the first, listed before the new one.
         first = (await says("a を外して", ["a.png"]))[a]
         found = await says("b も外して", ["fail.png"], keep=[first["id"]])
         assert (found[a]["state"], found[b]["state"]) == ("open", "open")
-        # An answer that asks and proposes nothing leaves what waits.
+        assert await listed() == [found[a]["id"], found[b]["id"]]
+        # An answer that asks and proposes nothing leaves what waits; one about a box of it lists
+        # all of it again.
         found = await says("何枚ある？")
         assert (found[a]["state"], found[b]["state"]) == ("open", "open")
+        assert await listed() == []
+        await says("両方やって", boxes=[found[b]["id"]])
+        assert await listed() == [found[a]["id"], found[b]["id"]]
         # The person turned to something else, and the worker asks about it: the question
         # is all that waits, whatever the worker keeps (it kept the first in a real talk).
         found = await says(

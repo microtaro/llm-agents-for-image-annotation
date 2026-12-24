@@ -216,10 +216,13 @@ def last_line(db, chat_id):
 
 def waiting_lines(db, dataset_id):
     """The lines of a place (a dataset, the library: None) waiting for the person (WAITING),
-    the oldest first."""
+    the oldest first; none of a deleted chat, which nobody can answer (2026-12-24: its question
+    was still counted)."""
     return db.execute(
-        "SELECT * FROM agent_events WHERE dataset_id IS ? AND closed_at IS NULL"
-        f" AND kind IN ({','.join('?' * len(WAITING))}) ORDER BY id",
+        "SELECT * FROM agent_events e WHERE dataset_id IS ? AND closed_at IS NULL"
+        f" AND kind IN ({','.join('?' * len(WAITING))})"
+        " AND NOT EXISTS (SELECT 1 FROM agent_chats c WHERE c.id=e.chat_id"
+        " AND c.deleted_at IS NOT NULL) ORDER BY id",
         (dataset_id, *WAITING),
     )
 
@@ -272,11 +275,24 @@ def chat_row(db, chat_id):
     )
 
 
-def add(db, dataset_id, agent, kind, text, by_actor=None, chat_id=None, **extra):
+def add(
+    db,
+    dataset_id,
+    agent,
+    kind,
+    text,
+    by_actor=None,
+    chat_id=None,
+    proposes=False,
+    keep=(),
+    **extra,
+):
     """One line of a worker's chat; by_actor is who wrote it (definition 21.2): the worker
     itself, the server for its notes, else as given (the person, a worker handing over). A
     chat given (or a job's) is the line's place and worker (the reception's box of a dataset
-    is told in the library's talk, 48.2); a deleted one gives way to the worker's latest."""
+    is told in the library's talk, 48.2); a deleted one gives way to the worker's latest.
+    A question, or a line that proposes, is what waits in its chat from then on (moved_on);
+    keep: the boxes made before it that still do."""
     with db.transaction():
         given = chat_id or (
             extra.get("job_id") and job_chat(db, job_row(db, extra["job_id"]))
@@ -290,8 +306,6 @@ def add(db, dataset_id, agent, kind, text, by_actor=None, chat_id=None, **extra)
             by_actor = (
                 actors.SERVER if kind in ("note", "failed") else actors.agent(agent)
             )
-        if kind == "question":
-            close_questions(db, chat_id)
         db.execute("UPDATE agent_chats SET updated_at=? WHERE id=?", (now(), chat_id))
         db.execute(
             "INSERT INTO agent_events(dataset_id,agent,kind,text,by_actor,created_at,"
@@ -315,7 +329,22 @@ def add(db, dataset_id, agent, kind, text, by_actor=None, chat_id=None, **extra)
                 chat_id,
             ),
         )
-        return db.one("SELECT last_insert_rowid()")[0]
+        event_id = db.one("SELECT last_insert_rowid()")[0]
+        if proposes or kind == "question":
+            shown = (extra.get("data") or {}).get("proposal_ids") or []
+            moved_on(db, chat_id, event_id, {*shown, *keep})
+        return event_id
+
+
+def moved_on(db, chat_id, event_id, keep):
+    """The talk went on to a newer question or proposal (event_id): what waited in it before
+    waits no more, its questions closed and its boxes withdrawn but those of keep (definition
+    87; user 2026-12-24: a proposal the person had turned from still waited, and a "1" sent
+    for the question after it decided it)."""
+    from .proposals import withdraw_passed  # a box tells its chat
+
+    close_questions(db, chat_id, but=event_id)
+    withdraw_passed(db, chat_id, keep)
 
 
 def event_out(row):
@@ -457,16 +486,17 @@ def has_values(data):
     )
 
 
-def close_questions(db, chat_id, only_plain=False):
-    """The chat's open questions closed: by a newer question (it replaces them), or, only_plain,
-    by the person's words (they answer a question of words; one with values stays open until
-    it is answered, replaced or its plan changes). The ids closed, oldest first."""
+def close_questions(db, chat_id, only_plain=False, but=None):
+    """The chat's open questions closed: by a newer question or proposal (moved_on; but: that
+    question itself), or, only_plain, by the person's words (they answer a question of words;
+    one with values stays open until it is answered, replaced or its plan changes). The ids
+    closed, oldest first."""
     closed = []
     with db.transaction():
         for row in db.execute(
             "SELECT id, data_json FROM agent_events WHERE chat_id=? AND kind='question'"
-            " AND closed_at IS NULL ORDER BY id",
-            (chat_id,),
+            " AND closed_at IS NULL AND id IS NOT ? ORDER BY id",
+            (chat_id, but),
         ):
             if not (only_plain and has_values(json.loads(row["data_json"] or "{}"))):
                 close_event(db, row["id"])

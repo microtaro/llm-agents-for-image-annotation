@@ -21,7 +21,7 @@ import type {
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { calledName } from "@/lib/library";
-import { typedChoice } from "@/lib/cardView";
+import { typedNumber } from "@/lib/cardView";
 import type { PlanTarget } from "@/lib/decisions";
 import { answeringJobs, answeringSince, doingWords, secondsSince, useNow } from "@/lib/elapsed";
 import { errorText } from "@/lib/errorText";
@@ -34,6 +34,7 @@ import {
   historyWords,
   type LookingAt,
   marksOf,
+  numbered,
   optionWords,
   runEndCarded,
   toldByCard,
@@ -44,7 +45,7 @@ import {
   dropRunChanges,
   placeKey,
   toLineOfBox,
-  useAskDrafts,
+  useAskDraft,
   useChatOf,
   useLineToShow,
   useSeenLines,
@@ -133,11 +134,7 @@ export function Talk({
       };
   const proposals = useApi<{ proposals: Proposal[] }>(`${base}/proposals`);
   const boxOf = (id: string) => proposals.data?.proposals.find((p) => p.id === id);
-  // What a person is writing, per worker (Sol 2026-10-08: words written to one went to the
-  // other after choosing it).
-  const [drafts, setDraft] = useAskDrafts(key);
-  const text = drafts[agent] ?? "";
-  const setText = (next: string) => setDraft(agent, next);
+  const [text, setText] = useAskDraft(key, agent, events.previous ? null : chat);
   // A proposal is answered in the first line it is in (definition 18.1); a later line pointing
   // at it leads to it.
   const firstLine = new Map<string, number>();
@@ -148,6 +145,7 @@ export function Talk({
   const waitingHere = [...firstLine.keys()]
     .map((id) => boxOf(id))
     .filter((box): box is Proposal => Boolean(box && box.waiting));
+  const asks = numbered(lines, waitingHere, firstLine);
   // The heavy decision whose check is open in its line ("1" typed, or pressed once).
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
@@ -269,28 +267,23 @@ export function Talk({
   };
   // "Other", after the options (34.3): the person writes it in the field.
   const other = focusAsk;
-  // A number alone answers the talk's newest line when it is an open question (the server's own
-  // lines after it do not count), as pressing its option does; "1" or "2" alone answers the
-  // newest waiting proposal otherwise.
+  // A number alone chooses that option of what waits in the talk (numbered), as pressing it
+  // does; one it has no option of is words to the worker.
   const answered = (words: string): boolean => {
-    const newest = lines.filter((e) => e.kind !== "note").at(-1);
-    const number = /^\s*([1-4])\s*$/.exec(words.normalize("NFKC"));
-    const options = Array.isArray(newest?.data?.options) ? newest.data.options.length : 0;
-    if (newest?.kind === "question" && !newest.closed_at && number && options) {
-      if (Number(number[1]) === options + 1) {
-        setText("");
-        other();
-        return true;
-      }
-      if (Number(number[1]) <= options) {
-        setText("");
-        answer(newest, Number(number[1]) - 1);
-        return true;
-      }
+    const choice = typedNumber(words);
+    if (!choice) return false;
+    if (asks.question) {
+      const options = Array.isArray(asks.question.data?.options)
+        ? asks.question.data.options.length
+        : 0;
+      if (!options || choice > options + 1) return false;
+      setText("");
+      if (choice > options) other();
+      else answer(asks.question, choice - 1);
+      return true;
     }
-    const choice = typedChoice(words);
-    const box = waitingHere.at(-1);
-    if (!choice || !box) return false;
+    const box = asks.box;
+    if (!box || choice > 2) return false;
     setText("");
     toBox(box.id);
     const heavy = (box.preview?.card as { weight?: string } | undefined)?.weight === "heavy";
@@ -395,6 +388,16 @@ export function Talk({
         <li className="rounded-md border border-dashed border-line px-2.5 py-1.5 text-body text-muted-foreground">
           {t(`agent.intro.${agent}`)}
         </li>
+        {/* Not read: said so, with the way to read it again (2026-12-24: it looked like a chat
+            of no lines). */}
+        {events.error && (
+          <li role="alert" className="flex flex-wrap items-center gap-2 text-body text-failed">
+            <span>{t("side.chat.unread", { why: errorText(events.error) })}</span>
+            <Button size="small" onClick={events.reload}>
+              {t("side.chat.reload")}
+            </Button>
+          </li>
+        )}
         {shownLines.map((event) => [
           event.id === firstUnread?.id && (
             <li
@@ -438,6 +441,7 @@ export function Talk({
                   onRight={right.boxOnRight(id)}
                   onSeePlan={right.seePlan}
                   onDecided={right.decided}
+                  numbered={asks.box?.id === id}
                   confirming={confirmId === id}
                   onConfirming={(open) => setConfirmId(open ? id : null)}
                 />
@@ -483,7 +487,13 @@ export function Talk({
           <li className="flex flex-wrap items-center gap-x-2 text-xs">
             <b>{t("reply.others", { count: waitingHere.length })}</b>
             {waitingHere.map((box) => (
-              <Button key={box.id} variant="link" size="small" onClick={() => toBox(box.id)}>
+              <Button
+                key={box.id}
+                variant="link"
+                size="small"
+                className="h-auto max-w-full whitespace-normal text-left"
+                onClick={() => toBox(box.id)}
+              >
                 {box.title}
               </Button>
             ))}
@@ -491,7 +501,15 @@ export function Talk({
         )}
         <li ref={end} aria-hidden />
       </ol>
-      <AskForm name={name} right={scope} text={text} onText={setText} onSend={send} />
+      {/* Nothing is sent to a chat not read: which one it would go to is not known. */}
+      <AskForm
+        name={name}
+        right={scope}
+        text={text}
+        disabled={Boolean(events.error)}
+        onText={setText}
+        onSend={send}
+      />
     </section>
   );
 }

@@ -11,7 +11,8 @@ change the values, which are applied once and recorded (design D3); a refusal of
 the box failed with the reason. A box is also withdrawn when a write moves its ground (settle,
 after every write; definition 19.7), so the screen and the worker never show it waiting (Sol
 2026-10-08: a box showed the state it was made on after a person had changed the image by
-hand). Reading a box writes nothing (issue #5-4).
+hand), or when its talk goes on to a newer question or proposal (withdraw_passed; definition
+87). Reading a box writes nothing (issue #5-4).
 """
 
 import json
@@ -146,6 +147,14 @@ def waiting_boxes(db, dataset_id):
 def every_waiting_box(db):
     """The boxes waiting at every place."""
     return [r for r in db.execute("SELECT * FROM proposals") if is_waiting(r)]
+
+
+def boxes_in_talk(db, dataset_id, agent):
+    """The waiting boxes a worker's talk shows: its dataset's, or, in the library's talk, the
+    library's and those its worker made in a dataset (definition 22.5)."""
+    if dataset_id is not None:
+        return waiting_boxes(db, dataset_id)
+    return [r for r in every_waiting_box(db) if r["agent"] == agent]
 
 
 def unseen_trouble(db, dataset_id):
@@ -346,6 +355,19 @@ def _replace_older_runs(db, made, actor):
     return replaced
 
 
+def withdraw_passed(db, chat_id, keep):
+    """The waiting boxes the answers of a chat made, but those of keep, withdrawn: the talk went
+    on to a newer question or proposal (agent_chat.moved_on). One made outside a talk (through
+    MCP) is of none of its answers and stays."""
+    for row in db.execute(
+        "SELECT * FROM proposals WHERE chat_id=? AND from_event_id IS NOT NULL"
+        " ORDER BY created_at",
+        (chat_id,),
+    ):
+        if is_waiting(row) and row["id"] not in keep:
+            _withdraw(db, row, {"kind": "passed"}, actors.SERVER)
+
+
 def _chat(db, dataset_id, agent, from_event_id):
     """The chat a box's lines go to: the one it was asked in, else the worker's latest at its
     place (the reception's in the library's talk, definition 22.5, 48.2)."""
@@ -369,9 +391,9 @@ def _outdated(db, row):
 
 
 def _withdraw(db, row, cause, actor, now_shown=None):
-    """A waiting box whose ground moved on is withdrawn, saying what moved by name: the plan
-    written again (definition 11.10) or what another decision changed first (18.13). One way
-    for both; it used to stop as outdated and ask the worker for a remake."""
+    """A waiting box withdrawn, saying why by name: the plan written again (definition 11.10),
+    what another decision changed first (18.13), a newer run (40.1) or its talk gone on (87).
+    One way for all; it used to stop as outdated and ask the worker for a remake."""
     outcome = {"withdrawn": "changed", "cause": cause}
     if now_shown is not None:
         outcome["now"] = now_shown
@@ -467,7 +489,7 @@ def settle(db):
     """After a write (app.py, definition 19.7): every waiting box whose ground the write moved is
     withdrawn then, saying what moved: the plan written again after a run's box of an older
     write (11.10; a box of a version stays, it points at what does not change), or what the box
-    stood on (18.13). The one place boxes are withdrawn when nobody decides them."""
+    stood on (18.13)."""
     from .drafts import plan_write_now
 
     for row in every_waiting_box(db):

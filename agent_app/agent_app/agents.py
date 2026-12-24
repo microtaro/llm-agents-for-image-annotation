@@ -33,6 +33,19 @@ NOT_HERE_WORDS = (
     " here, as they would write them. Do not answer it, even when you could."
 )
 
+# What waits in a chat, for every worker (definition 87). A question leaves nothing before it
+# waiting. After a new proposal the worker, who reads the talk, says which still do: a person who
+# asked for four datasets one after another decided all four later.
+KEEP_WORDS = (
+    "What waits in this chat is what your answer asks or proposes last. When it asks a"
+    " question, the server withdraws the proposals made before in this chat that still wait"
+    " (the person asks again for one they want). When it makes a new proposal, it withdraws"
+    " them except the ids you give in keep: give every one the person still wants (asked for"
+    " one thing after another without deciding, make A, then make B too, they want them all),"
+    " and leave out one they turned from and one your new proposal takes the place of. keep is"
+    " [] with a question, or when none waits."
+)
+
 
 # What every worker may call (definition 22.5, AGENTS.md: the left is what the right does and
 # more): every tool that reads, writes a draft or a note, chooses a reference (no data a person relies on

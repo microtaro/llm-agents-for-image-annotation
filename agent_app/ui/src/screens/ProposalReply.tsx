@@ -40,6 +40,7 @@ export function ProposalReply({
   chat,
   onSeeOnRight,
   onRight = false,
+  numbered,
   confirming,
   onConfirming,
   onSeePlan,
@@ -54,6 +55,8 @@ export function ProposalReply({
   onSeeOnRight?: (proposalId: string) => void;
   /** The right shows this box already: its links say so, not pressed (definition 37.5). */
   onRight?: boolean;
+  /** A number sent alone in the talk chooses its option (lib/talk.numbered): said so. */
+  numbered: boolean;
   /** The heavy decision's window is open (pressed, or "1" typed in the talk). */
   confirming: boolean;
   onConfirming: (open: boolean) => void;
@@ -328,6 +331,7 @@ export function ProposalReply({
           </li>
           <li className="text-xs text-muted-foreground">
             {t("reply.change", { agent: t(`agent.${author}`) })}
+            {numbered && <span className="block">{t("reply.number")}</span>}
           </li>
         </>
       </ol>

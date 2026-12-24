@@ -12,6 +12,7 @@ export function AskForm({
   name,
   right,
   text,
+  disabled = false,
   onText,
   onSend,
 }: {
@@ -20,6 +21,8 @@ export function AskForm({
   /** What the right shows now (empty: not said). */
   right: string;
   text: string;
+  /** Nothing can be sent now (the words stay). */
+  disabled?: boolean;
   onText: (next: string) => void;
   onSend: (words: string) => void;
 }) {
@@ -35,7 +38,7 @@ export function AskForm({
     el.style.height = `${Math.min(el.scrollHeight + border, line * MAX_LINES + padding + border)}px`;
   }, [text]);
   const send = () => {
-    if (text.trim()) onSend(text.trim());
+    if (text.trim() && !disabled) onSend(text.trim());
   };
   const scope = right ? t("side.scope", { agent: name, right }) : name;
   return (
@@ -68,7 +71,7 @@ export function AskForm({
           placeholder={t("work.ask", { agent: name })}
           className="min-w-0 flex-1 resize-none overflow-y-auto rounded-md border border-line bg-sheet px-2.5 py-1.5 text-sm"
         />
-        <Button type="submit" variant="primary" disabled={!text.trim()}>
+        <Button type="submit" variant="primary" disabled={disabled || !text.trim()}>
           {t("work.send")}
         </Button>
       </div>

@@ -167,17 +167,13 @@ export function runCardView(
   };
 }
 
-/** A person's answer typed in the talk: "1" or "2" chooses that option of the newest waiting
- * proposal (18.1); anything else is words to the worker. */
-export function typedChoice(text: string): 1 | 2 | null {
-  // Full-width digits, the full stops and "ban" (the number's word) as typed with a Japanese
-  // input, made from their code points (a formatter writes escapes back as the characters).
-  const [one, two, stop, wideStop, ban] = [0xff11, 0xff12, 0x3002, 0xff0e, 0x756a].map((c) =>
-    String.fromCharCode(c),
-  );
-  const found = new RegExp(`^\\s*([12${one}${two}])\\s*[.${stop}${wideStop}${ban}]?\\s*$`).exec(
-    text,
-  );
-  if (!found) return null;
-  return found[1] === "1" || found[1] === one ? 1 : 2;
+/** A number typed alone in the talk: it chooses that option of what waits there (talk.numbered);
+ * anything else is words to the worker (null). */
+export function typedNumber(text: string): number | null {
+  // As typed with a Japanese input too: NFKC makes the digits and the full stop narrow; its own
+  // full stop and "ban" (the number's word) are made from their code points (a formatter writes
+  // escapes back as the characters).
+  const [stop, ban] = [0x3002, 0x756a].map((c) => String.fromCharCode(c));
+  const found = new RegExp(`^\\s*([1-9])\\s*[.${stop}${ban}]?\\s*$`).exec(text.normalize("NFKC"));
+  return found ? Number(found[1]) : null;
 }

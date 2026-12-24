@@ -1174,3 +1174,131 @@ def test_every_worker_tells_a_version_from_a_draft_and_counts_as_it_offers():
         assert "下書き / draft; say which" in role.rules
         assert "never a trouble" in role.rules
         assert "never 参考例" in role.rules and "never 「」" in role.rules
+
+
+def test_only_what_the_talk_is_on_waits_in_it(tmp_path, monkeypatch):
+    # User 2026-12-24 (definition 87): a proposal the person had turned from still waited after
+    # the worker's next question, and a "1" sent for the question decided it. What waited
+    # before a newer question or proposal waits no more, but what the worker says is still
+    # wanted (four datasets asked for one after another, all decided later, in the records).
+    async def body(app, client, dataset, ids):
+        base = f"/v1/datasets/{dataset}"
+        path = f"{base}/agents/steward"
+        db = app.state.db
+
+        def mark(name):
+            return {
+                "agent": "steward",
+                "tool": "mark",
+                "args": {
+                    "target": "image",
+                    "image_id": ids[name],
+                    "excluded": True,
+                },
+                "title": f"{name} を学習に使わない",
+                "reason": "r",
+            }
+
+        option = {"recommend": True, "alias": None, "start": None}
+        plan = json.dumps({"text": "円を囲む"})
+        question = {
+            "text": "囲み方はどちらに",
+            "item": None,
+            "options": [{**option, "label": "外周", "plan": plan}],
+        }
+        turns = {}
+
+        async def turn(key, **given):
+            job = db.one(
+                "SELECT id FROM jobs WHERE kind='answer_heavy' AND state='running'"
+            )
+            headers = {"X-Annotation-Agent": "steward", "X-Annotation-Job": job["id"]}
+            makes, said = turns[given["message"]]
+            for name in makes:
+                made = await client.post(
+                    f"{base}/proposals", json=mark(name), headers=headers
+                )
+                assert made.status_code == 201, made.text
+            answer = {"kind": "answer", "message": "用意しました", "question": None}
+            rest = {"handoff": None, "boxes": [], "keep": [], "show": None}
+            return {**answer, **rest, **said}, None, {"session_id": "s"}
+
+        monkeypatch.setattr(app.state.jobs.residents, "turn", turn)
+        monkeypatch.setattr(
+            agent_answer,
+            "selected_execution_settings",
+            lambda *_: {"model": "claude-opus-5-5", "effort": "medium"},
+        )
+
+        async def says(text, makes=(), **said):
+            turns[text] = (makes, said)
+            sent = await client.post(f"{path}/messages", json={"text": text})
+            assert sent.status_code == 202, sent.text
+            for _ in range(500):
+                jobs = (await client.get("/v1/jobs")).json()
+                if not (jobs["running"] or jobs["queued"]):
+                    break
+                await asyncio.sleep(0.01)
+            boxes = (await client.get(f"{base}/proposals")).json()["proposals"]
+            return {b["args"]["image_id"]: b for b in boxes}
+
+        async def open_questions():
+            events = (await client.get(f"{path}/events")).json()["events"]
+            return [
+                e["text"]
+                for e in events
+                if e["kind"] == "question" and not e["closed_at"]
+            ]
+
+        a, b = ids["a.png"], ids["fail.png"]
+        # Asked for one after another: the worker keeps the first.
+        first = (await says("a を外して", ["a.png"]))[a]
+        found = await says("b も外して", ["fail.png"], keep=[first["id"]])
+        assert (found[a]["state"], found[b]["state"]) == ("open", "open")
+        # An answer that asks and proposes nothing leaves what waits.
+        found = await says("何枚ある？")
+        assert (found[a]["state"], found[b]["state"]) == ("open", "open")
+        # The person turned to something else, and the worker asks about it: the question
+        # is all that waits, whatever the worker keeps (it kept the first in a real talk).
+        found = await says(
+            "囲み方を変えたい", kind="question", question=question, keep=[first["id"]]
+        )
+        assert (found[a]["state"], found[b]["state"]) == ("withdrawn", "withdrawn")
+        assert found[a]["outcome"]["cause"] == {"kind": "passed"}
+        assert await open_questions() == ["囲み方はどちらに"]
+        steward = next(
+            x
+            for x in (await client.get(f"{base}/agents")).json()["agents"]
+            if x["agent"] == "steward"
+        )
+        assert (steward["boxes"], steward["questions"]) == (0, 1)
+        # Words do not answer a question with values; a newer proposal closes it.
+        await says("それぞれ何が違う？")
+        assert await open_questions() == ["囲み方はどちらに"]
+        await says("やっぱり a を外して", ["a.png"])
+        assert await open_questions() == []
+        boxes = (await client.get(f"{base}/proposals")).json()["proposals"]
+        assert [x["args"]["image_id"] for x in boxes if x["waiting"]] == [a]
+
+    scenario(tmp_path, monkeypatch, body)
+
+
+def test_a_deleted_chats_question_is_not_counted(tmp_path, monkeypatch):
+    # 2026-12-24: a chat deleted with its question open left "1" waiting that nobody could
+    # answer.
+    async def body(app, client, dataset, ids):
+        db = app.state.db
+        base = f"/v1/datasets/{dataset}"
+        agent_chat.add(db, dataset, "steward", "question", "どちらに？")
+
+        async def questions():
+            agents = (await client.get(f"{base}/agents")).json()["agents"]
+            return next(a for a in agents if a["agent"] == "steward")["questions"]
+
+        assert await questions() == 1
+        chat = (await client.get(f"{base}/agents/steward/chats")).json()["chats"][0]
+        gone = await client.delete(f"{base}/agents/steward/chats/{chat['id']}")
+        assert gone.status_code == 200, gone.text
+        assert await questions() == 0
+
+    scenario(tmp_path, monkeypatch, body)

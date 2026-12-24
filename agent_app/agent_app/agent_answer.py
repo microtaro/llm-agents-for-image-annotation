@@ -30,7 +30,7 @@ from .agent_chat import (
     reopen_question,
     worker_lines,
 )
-from .agents import AGENTS, NOT_HERE_WORDS, workers
+from .agents import AGENTS, KEEP_WORDS, NOT_HERE_WORDS, workers
 from .codex_execution import selected_execution_settings
 from .costs import api_cost
 from .datasets import dataset_row, dataset_rows
@@ -44,7 +44,7 @@ from .object_types import check_show, show_schema, show_words
 from .past_requirements import past_requirements
 from .plan_questions import question_schema, valued
 from .progress import progress
-from .proposals import list_proposals, made_boxes, waiting_boxes
+from .proposals import boxes_in_talk, list_proposals, made_boxes
 from .run_inputs import last_choice
 from .screen_words import LANGUAGE, words
 from .settings import read_settings
@@ -60,6 +60,7 @@ RULES = (
     .replace("{lines}", LINES_WORDS)
     .replace("{language}", LANGUAGE)
     .replace("{not_here}", NOT_HERE_WORDS)
+    .replace("{keep}", KEEP_WORDS)
 )
 MAX_IMAGES = 200
 
@@ -112,6 +113,9 @@ def answer_schema(agent):
         # Waiting proposals made before that the answer is about (their links on the line;
         # 10-09: "the save proposal waits" had no way to it).
         "boxes": {"type": "array", "items": text},
+        # Waiting proposals made before in this chat that the person still wants, when this
+        # answer makes a new one: the others are withdrawn (definition 87).
+        "keep": {"type": "array", "items": text},
     }
     if worker.place == "dataset":
         # A set of things to show on the right (types design 3.1).
@@ -627,12 +631,16 @@ class Answers:
         # otherwise (definition 74, 76; 2026-10-29: the line showed one withdrawn under the
         # title of the one that waited).
         made = [b["id"] for b in made_boxes(db, job, agent) if b["state"] == "open"]
-        waiting = {r["id"] for r in waiting_boxes(db, place)}
+        waiting = {r["id"] for r in boxes_in_talk(db, place, agent)}
         pointed = [b for b in said.get("boxes") or [] if b in waiting and b not in made]
         data = {
             **({"show": ready["show"]} if "show" in ready else {}),
             "proposal_ids": [*made, *dict.fromkeys(pointed)],
         }
+        # New boxes are what waits in the chat from this line on, with those it keeps; after a
+        # question, only what is in its line (87).
+        kept = [] if "question" in ready else said.get("keep") or []
+        extra = {**extra, "proposes": bool(made), "keep": kept}
         message = (said.get("message") or "").strip()
         if "question" in ready:
             # What the worker says before its question, a line of its own above it (user

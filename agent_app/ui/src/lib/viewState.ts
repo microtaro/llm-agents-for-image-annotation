@@ -406,22 +406,37 @@ export function usePlanWriting(datasetId: string): [PlanWriting, (next: PlanWrit
   return [writing, (next) => set(JSON.stringify(next))];
 }
 
-/** What a person is writing to each worker of a dataset, kept for the tab (Sol 2026-10-08:
- * words written to one went to the other after choosing it). Another part may begin it ("this
- * decision" asks its worker, types design 16.3.1). */
-export function useAskDrafts(
-  datasetId: string,
-): [Partial<Record<AgentKey, string>>, (agent: AgentKey, text: string) => void] {
-  const [value] = useStored(`agent-app.ask.${datasetId}`);
-  const drafts = value ? (JSON.parse(value) as Partial<Record<AgentKey, string>>) : {};
-  return [drafts, (agent, text) => setAskDraft(datasetId, agent, text)];
+/** What a person is writing in a chat of a worker, kept for the tab, each chat its own (Sol
+ * 2026-10-08: words written to one worker went to the other after choosing it; 2026-12-24: so
+ * did those of another chat of the same worker). chat null: not known yet; what was begun then,
+ * or by another part (setAskDraft), goes to the chat the talk shows. */
+export function useAskDraft(
+  place: string,
+  agent: AgentKey,
+  chat: number | null,
+): [string, (text: string) => void] {
+  const [value] = useStored(askKey(place));
+  const drafts = askDrafts(value);
+  const slot = chat === null ? agent : `${agent}:${chat}`;
+  const begun = chat === null ? undefined : drafts[agent];
+  useEffect(() => {
+    if (begun !== undefined) writeAsk(place, { [agent]: "", [slot]: begun });
+  }, [begun, place, agent, slot]);
+  return [begun ?? drafts[slot] ?? "", (text) => writeAsk(place, { [agent]: "", [slot]: text })];
 }
 
-export function setAskDraft(datasetId: string, agent: AgentKey, text: string) {
-  const key = `agent-app.ask.${datasetId}`;
-  const value = readStored(key);
-  const drafts = value ? (JSON.parse(value) as Partial<Record<AgentKey, string>>) : {};
-  if (text) drafts[agent] = text;
-  else delete drafts[agent];
-  write(key, Object.keys(drafts).length ? JSON.stringify(drafts) : null);
+/** Words begun for a worker by another part ("this decision" asks its worker, types design
+ * 16.3.1), in the chat its talk shows next. */
+export function setAskDraft(place: string, agent: AgentKey, text: string) {
+  writeAsk(place, { [agent]: text });
+}
+
+const askKey = (place: string) => `agent-app.ask.${place}`;
+const askDrafts = (value: string | null) =>
+  value ? (JSON.parse(value) as Record<string, string>) : {};
+
+function writeAsk(place: string, next: Record<string, string>) {
+  const drafts = { ...askDrafts(readStored(askKey(place))), ...next };
+  const kept = Object.entries(drafts).filter(([, text]) => text);
+  write(askKey(place), kept.length ? JSON.stringify(Object.fromEntries(kept)) : null);
 }

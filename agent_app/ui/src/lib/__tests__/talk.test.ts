@@ -10,6 +10,7 @@ import {
   rightOfShown,
   type RightNow,
   runParts,
+  numbered,
   withdrawnWhy,
   targetsOf,
   runEndCarded,
@@ -371,5 +372,23 @@ describe("historyWords", () => {
     // 2026-10-28: a new dataset's only chat said "履歴（1）", counting itself.
     expect(historyWords([{ id: 7 }], 7)).toBe("履歴");
     expect(historyWords([{ id: 7 }, { id: 5 }], 7)).toBe("履歴（1）");
+  });
+});
+
+describe("a number sent alone in the talk", () => {
+  // 2026-12-24: a "1" sent for a question, after a line about it, decided a proposal made before
+  // the question (definition 87).
+  it("chooses an option of what waits by the newest line", () => {
+    const at = (id: number, kind: string, closed: string | null = null) =>
+      ({ id, kind, text: "", closed_at: closed, data: null }) as unknown as AgentEvent;
+    const waiting = [box({ id: "p", state: "open", waiting: true })];
+    const talk = [at(1, "ai"), at(2, "question"), at(3, "human"), at(4, "ai")];
+    expect(numbered(talk, waiting, new Map([["p", 1]])).question?.id).toBe(2);
+    // One line's question and proposal: the question first.
+    expect(numbered(talk, waiting, new Map([["p", 2]])).question?.id).toBe(2);
+    expect(numbered(talk, waiting, new Map([["p", 4]])).box?.id).toBe("p");
+    const answered = [at(1, "ai"), at(2, "question", "2026-12-24"), at(3, "ai")];
+    expect(numbered(answered, waiting, new Map([["p", 1]])).box?.id).toBe("p");
+    expect(numbered(answered, [], new Map())).toEqual({});
   });
 });

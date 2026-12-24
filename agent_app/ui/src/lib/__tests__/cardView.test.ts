@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { RunCard } from "@/api/types";
-import { typedChoice, runCardView, runLine } from "../cardView";
+import { typedNumber, runCardView, runLine } from "../cardView";
 
 const usage = (runs: number, adopted: number) => ({
   runs,
@@ -97,11 +97,11 @@ describe("a run's card as a figure", () => {
 describe("an answer typed in the talk", () => {
   it("chooses an option only when it is the number alone", () => {
     expect([
-      typedChoice("1"),
-      typedChoice(" ２ "),
-      typedChoice("1."),
-      typedChoice("1枚で"),
-      typedChoice("10"),
+      typedNumber("1"),
+      typedNumber(" ２ "),
+      typedNumber("1."),
+      typedNumber("1枚で"),
+      typedNumber("10"),
     ]).toEqual([1, 2, 1, null, null]);
   });
 });

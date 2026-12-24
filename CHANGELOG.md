@@ -4,6 +4,24 @@ The main changes in each version. A version is a tag and a [release](https://git
 
 [日本語](CHANGELOG.ja.md)
 
+## 0.7.6.3 - 2026-12-24
+
+### Changed
+
+- In a chat, only the newest thing waits for you. When the AI asks a new question, the decisions it made ready earlier in that chat and you have not decided are withdrawn. When it makes another decision ready, it keeps the earlier ones you still want (for example, when you ask for several things one after another). The chat shows what was withdrawn; ask again if you want it.
+
+### Fixed
+
+- Sending just a number, such as "1", could carry out a decision that had been waiting since before the question you were answering. The number now chooses from the newest thing waiting in the chat.
+- A chat that could not be loaded looked like an empty chat. It now says so, with a Reload button.
+- A question in a deleted chat was still counted as waiting for you.
+- Text you had begun to write in one chat also appeared in other chats with the same AI. Each chat now keeps its own.
+- Long titles in the list of waiting decisions made the chat scroll sideways.
+
+### Updating from an earlier version
+
+Run `git pull` in the app's folder, then start it with `start.cmd` or `sh start.sh`. Your datasets and results stay as they are.
+
 ## 0.7.6.2 - 2026-12-22
 
 ### Changed

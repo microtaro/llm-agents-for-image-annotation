@@ -24,7 +24,7 @@ import { newestTrial } from "@/lib/planParts";
 import { go, type PlanRef, planOf, planQuery } from "@/lib/route";
 import { invalidate, useApi } from "@/lib/useApi";
 import { useRunWatch } from "@/lib/useRunWatch";
-import { type About, planAbout } from "@/lib/talk";
+import { type About, openQuestion, planAbout } from "@/lib/talk";
 import { useChatOf } from "@/lib/viewState";
 import { AgentShell } from "./AgentShell";
 import { GalleryHeader } from "./GalleryHeader";
@@ -85,7 +85,7 @@ export function PlanInterview({
   // The images as a plan's screen draws its references.
   const planImages = new Map((page.data?.items ?? []).map((i) => [i.image.id, i.image]));
   const lines = events.data?.events ?? [];
-  const question = lines.filter((e) => e.kind === "question" && !e.closed_at).at(-1);
+  const question = openQuestion(lines);
   const asking = (question?.data?.item ?? null) as PlanItemName | null;
   const trialBox = (proposals.data?.proposals ?? []).find(
     (p) => p.waiting && p.tool === "run_start" && p.args.trial === true,

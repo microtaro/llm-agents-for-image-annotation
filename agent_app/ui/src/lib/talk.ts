@@ -324,6 +324,25 @@ function kept(preview: Record<string, unknown>): [string, Record<string, number>
   return count ? [["band.after.kept", { count }]] : [];
 }
 
+/** The question of a talk still open: the newest (a newer question or proposal closes those
+ * before it, definition 87). */
+export const openQuestion = (lines: AgentEvent[]): AgentEvent | undefined =>
+  lines.filter((e) => e.kind === "question" && !e.closed_at).at(-1);
+
+/** What a number sent alone in a talk chooses an option of (definition 87): what waits in it, a
+ * question or a proposal, by the newest line; in one line, the question. waiting: the boxes
+ * waiting in the talk, by the line each is answered in (firstLine), oldest first. */
+export function numbered(
+  lines: AgentEvent[],
+  waiting: Proposal[],
+  firstLine: Map<string, number>,
+): { question?: AgentEvent; box?: Proposal } {
+  const question = openQuestion(lines);
+  const box = waiting.at(-1);
+  if (question && (!box || question.id >= (firstLine.get(box.id) ?? 0))) return { question };
+  return box ? { box } : {};
+}
+
 /** Why the server withdrew a waiting box, as [key, values] for t(), by name (definition
  * 18.13): the plan written again, or what another decision changed first. */
 export function withdrawnWhy(
@@ -373,6 +392,9 @@ export function withdrawnWhy(
     case "replaced":
       // The worker made a newer run of the same kind (definition 40.1).
       return ["withdrawn.cause.replaced", {}];
+    case "passed":
+      // The talk went on to a newer question or proposal (definition 87).
+      return ["withdrawn.cause.passed", {}];
     // The decisions of definition 22.2: what they name gone, a record ended, images taken
     // out, a name changed, the datasets made from or the one deleted changed.
     case "gone":
